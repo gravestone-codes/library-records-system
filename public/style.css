@@ -76,3 +76,4 @@ input:focus, select:focus { outline: 3px solid var(--tape); outline-offset: 0; }
   .records { display: block; overflow-x: auto; }
   .masthead nav a { padding: 12px 14px; }
 }
+.small { margin: 10px 0 0; font-size: 14px; }

@@ -123,8 +123,9 @@ app.get("/book/:id", (req, res) => {
             <label>Borrower
               <select name="member_id">${members.map((m) => `<option value="${m.member_id}">${m.card_number} · ${m.member_name}</option>`).join("")}</select>
             </label>
-            <button class="btn">Check out</button>
+            <button class="btn">Check out (${config.borrowFee} RWF)</button>
           </form>
+          <p class="dim small">Borrowing fee paid by MoMo</p>
         </article>`,
       ),
     );
@@ -142,7 +143,7 @@ app.get("/members", (req, res) => {
   models.getMembers().then((members) => {
     let rows = "";
     members.forEach((m) => {
-      rows += `<tr><td class="mono">${m.card_number}</td><td>${m.member_name}</td><td>${m.member_email}</td><td class="mono">${m.books_out}</td></tr>`;
+      rows += `<tr><td class="mono">${m.card_number}</td><td>${m.member_name}</td><td>${m.member_email}</td><td class="mono">${m.member_phone || ""}</td><td class="mono">${m.books_out}</td></tr>`;
     });
     res.send(
       render(
@@ -150,11 +151,12 @@ app.get("/members", (req, res) => {
         "members",
         `<div class="head"><h1>Members <span class="count">${members.length} cards</span></h1></div>
         <div class="columns">
-          <table class="records"><thead><tr><th>Card</th><th>Name</th><th>Email</th><th>Out</th></tr></thead><tbody>${rows}</tbody></table>
+          <table class="records"><thead><tr><th>Card</th><th>Name</th><th>Email</th><th>Phone</th><th>Out</th></tr></thead><tbody>${rows}</tbody></table>
           <form class="card form" method="post" action="/members">
             <h2>Issue a card</h2>
             <label>Name <input name="member_name" required></label>
             <label>Email <input name="member_email" type="email" required></label>
+            <label>Phone (MoMo) <input name="member_phone" placeholder="2507xxxxxxxx" required></label>
             <button class="btn">Issue card</button>
           </form>
         </div>`,

@@ -1,4 +1,5 @@
 const { Pool } = require("pg");
+const crypto = require("crypto");
 const config = require("./config");
 
 const pool = new Pool(config.db);
@@ -21,7 +22,8 @@ function init() {
           member_id SERIAL PRIMARY KEY,
           card_number VARCHAR(20),
           member_name VARCHAR(100),
-          member_email VARCHAR(100)
+          member_email VARCHAR(100),
+          member_phone VARCHAR(20)
         )`,
       ),
     )
@@ -58,13 +60,13 @@ function init() {
         )
         .then(() =>
           pool.query(
-            `INSERT INTO members (card_number, member_name, member_email) VALUES
-            ('LIB-0001', 'Jean Paul Habimana', 'jp.habimana@example.com'),
-            ('LIB-0002', 'Claudine Ingabire', 'c.ingabire@example.com'),
-            ('LIB-0003', 'Kevin Iradukunda', 'k.iradukunda@example.com'),
-            ('LIB-0004', 'Ange Kayitesi', 'a.kayitesi@example.com'),
-            ('LIB-0005', 'Samuel Nshimiyimana', 's.nshimiyimana@example.com'),
-            ('LIB-0006', 'Joyeuse Umutoni', 'j.umutoni@example.com')`,
+            `INSERT INTO members (card_number, member_name, member_email, member_phone) VALUES
+            ('LIB-0001', 'Jean Paul Habimana', 'jp.habimana@example.com', '250788412907'),
+            ('LIB-0002', 'Claudine Ingabire', 'c.ingabire@example.com', '250788530214'),
+            ('LIB-0003', 'Kevin Iradukunda', 'k.iradukunda@example.com', '250789116482'),
+            ('LIB-0004', 'Ange Kayitesi', 'a.kayitesi@example.com', '250788774390'),
+            ('LIB-0005', 'Samuel Nshimiyimana', 's.nshimiyimana@example.com', '250789203655'),
+            ('LIB-0006', 'Joyeuse Umutoni', 'j.umutoni@example.com', '250788961038')`,
           ),
         )
         .then(() =>
@@ -116,13 +118,48 @@ function addMember(m) {
     .query("SELECT COUNT(*) AS n FROM members")
     .then((r) => "LIB-" + String(parseInt(r.rows[0].n) + 1).padStart(4, "0"))
     .then((card) =>
-      pool.query("INSERT INTO members (card_number, member_name, member_email) VALUES ($1, $2, $3)", [card, m.member_name, m.member_email]),
+      pool.query("INSERT INTO members (card_number, member_name, member_email, member_phone) VALUES ($1, $2, $3, $4)", [card, m.member_name, m.member_email, m.member_phone]),
+    );
+}
+
+// MoMo: get a token, then send the payment request to the member's phone
+function momoPay(phone, amount, note) {
+  const m = config.momo;
+  return fetch(m.baseUrl + "/collection/token/", {
+    method: "POST",
+    headers: {
+      Authorization: "Basic " + Buffer.from(m.apiUser + ":" + m.apiKey).toString("base64"),
+      "Ocp-Apim-Subscription-Key": m.subscriptionKey,
+    },
+  })
+    .then((r) => r.json())
+    .then((t) =>
+      fetch(m.baseUrl + "/collection/v1_0/requesttopay", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + t.access_token,
+          "X-Reference-Id": crypto.randomUUID(),
+          "X-Target-Environment": m.environment,
+          "Ocp-Apim-Subscription-Key": m.subscriptionKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          amount: String(amount),
+          currency: "RWF",
+          externalId: String(Date.now()),
+          payer: { partyIdType: "MSISDN", partyId: phone },
+          payerMessage: note,
+          payeeNote: note,
+        }),
+      }),
     );
 }
 
 function borrowBook(bookId, memberId) {
   return pool
-    .query("INSERT INTO borrowings (book_id, member_id) VALUES ($1, $2)", [bookId, memberId])
+    .query("SELECT * FROM members WHERE member_id = $1", [memberId])
+    .then((r) => momoPay(r.rows[0].member_phone, config.borrowFee, "Library borrowing fee"))
+    .then(() => pool.query("INSERT INTO borrowings (book_id, member_id) VALUES ($1, $2)", [bookId, memberId]))
     .then(() => pool.query("UPDATE books SET is_available = false WHERE book_id = $1", [bookId]));
 }
 
